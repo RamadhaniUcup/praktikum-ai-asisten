@@ -10,16 +10,21 @@ const soundToggle = document.getElementById('soundToggle');
 
 const VIS_THRESHOLD = 0.7;
 
+// Variabel Global Push Up
 let reps = 0;
-let stage = null; // null -> 'up' -> 'down' -> 'up' (1 rep)
+let stage = 'up'; 
 let smoothedAngle = null;
 let lastRepTime = 0;
 let poseLandmarker = null;
 let audioCtx = null;
 
+// UBAHAN LATIHAN 1.2: Variabel Global untuk Squat
+let repsSquat = 0;
+let stageSquat = 'up';
+let currentExercise = 'pushup'; // Default mode
+
 function speakRep(count) {
   if (!soundToggle.checked) return;
-
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     const osc = audioCtx.createOscillator();
@@ -50,19 +55,63 @@ function calcAngle(a, b, c) {
   return Math.round(deg);
 }
 
+// UBAHAN LATIHAN 1.2: Fungsi sudut lutut dipindah ke level global
+function sudutLutut(lm) {
+  const pt = (i) => ({ x: lm[i].x * canvas.width, y: lm[i].y * canvas.height });
+  // Titik: Pinggul(24), Lutut(26), Pergelangan Kaki(28) - Sisi Kanan
+  return calcAngle(pt(24), pt(26), pt(28)); 
+}
+
+// UBAHAN LATIHAN 1.1: Batas ideal diubah dari <= 100 menjadi <= 90
 function evaluatePosture(angle) {
   if (angle < 65) return { state: 'danger', text: 'Terlalu Rendah! Jaga bahu agar tidak cedera.' };
-  if (angle <= 100) return { state: 'ok', text: 'Push Up Ideal — Sudut siku pas & tubuh tetap lurus.' };
+  if (angle <= 90) return { state: 'ok', text: 'Push Up Ideal — Sudut siku pas & tubuh tetap lurus.' };
   return { state: 'warn', text: 'Turunkan Dada Lagi — Tekuk siku mendekati 90°.' };
 }
 
-function updateUI(rawAngle) {
-  smoothedAngle = smoothedAngle === null ? rawAngle : smoothedAngle * 0.6 + rawAngle * 0.4;
-  const angle = Math.round(smoothedAngle);
-  angleValue.textContent = `${angle}°`;
-
+// UBAHAN LATIHAN 1.1 & 1.2: updateUI sekarang menangani Push Up DAN Squat
+function updateUI(rawAngle, lm = null) {
   const now = performance.now();
   const canCount = now - lastRepTime > 700;
+
+  // --- LOGIKA SQUAT ---
+  if (currentExercise === 'squat' && lm) {
+    const kneeAngle = sudutLutut(lm);
+    // UBAHAN LATIHAN 1.1: Smoothing diubah menjadi 0.8 / 0.2
+    smoothedAngle = smoothedAngle === null ? kneeAngle : smoothedAngle * 0.8 + kneeAngle * 0.2;
+    const angle = Math.round(smoothedAngle);
+    angleValue.textContent = `${angle}° (Lutut)`;
+
+    if (angle >= 160) { // Berdiri tegak
+      if (stageSquat === 'down' && canCount) {
+        repsSquat += 1;
+        lastRepTime = now;
+        speakRep(repsSquat);
+      }
+      stageSquat = 'up';
+    } else if (angle <= 100 && stageSquat === 'up') { // Jongkok
+      stageSquat = 'down';
+    }
+    repValue.textContent = repsSquat;
+
+    if (angle >= 160) {
+      feedbackBox.className = 'feedback ok';
+      feedbackBox.textContent = 'Posisi Berdiri - Siap Squat';
+    } else if (angle <= 100) {
+      feedbackBox.className = 'feedback ok';
+      feedbackBox.textContent = 'Squat Ideal - Paha sejajar lantai';
+    } else {
+      feedbackBox.className = 'feedback warn';
+      feedbackBox.textContent = 'Turunkan pinggul lebih dalam (target <= 100°)';
+    }
+    return; // Keluar dari fungsi, jangan jalankan logika push up
+  }
+
+  // --- LOGIKA PUSH UP (DEFAULT) ---
+  // UBAHAN LATIHAN 1.1: Smoothing diubah menjadi 0.8 / 0.2
+  smoothedAngle = smoothedAngle === null ? rawAngle : smoothedAngle * 0.8 + rawAngle * 0.2;
+  const angle = Math.round(smoothedAngle);
+  angleValue.textContent = `${angle}°`;
 
   if (angle >= 145) {
     if (stage === 'down' && canCount) {
@@ -107,6 +156,12 @@ function validateWebcamPose(lm) {
     };
   }
 
+  // UBAHAN LATIHAN 1.2: Jika mode squat, lewati validasi tubuh horizontal
+  if (currentExercise === 'squat') {
+    return { valid: true, angle: sudutLutut(lm) };
+  }
+
+  // Validasi khusus Push Up (Tubuh harus horizontal)
   const pt = (idx) => ({ x: lm[idx].x * canvas.width, y: lm[idx].y * canvas.height });
   const shoulder = pt(shI);
   const elbow = pt(elI);
@@ -117,10 +172,11 @@ function validateWebcamPose(lm) {
   const hipAngle = calcAngle(shoulder, hip, ankle);
   const bodyTiltDeg = (Math.atan2(Math.abs(shoulder.y - ankle.y), Math.abs(shoulder.x - ankle.x)) * 180) / Math.PI;
   const horizontalSpan = Math.abs(lm[shI].x - lm[anI].x);
+  
   if (hipAngle < 145 || bodyTiltDeg > 40 || wrist.y <= shoulder.y || horizontalSpan < 0.25) {
     return {
       valid: false,
-      reason: 'Posisi bukan push-up valid — terlihat seluruh badan dari samping (plank horizontal) dengan tangan di bawah bahu.'
+      reason: 'Posisi bukan push-up valid — pastikan seluruh badan dari samping (plank horizontal) dengan tangan di bawah bahu.'
     };
   }
   return { valid: true, angle: calcAngle(shoulder, elbow, wrist) };
@@ -144,8 +200,8 @@ function detectLoop() {
       }
 
       if (check.valid) {
-        statusBadge.textContent = 'Webcam Aktif • Postur Valid';
-        updateUI(check.angle);
+        statusBadge.textContent = `Webcam Aktif • Mode: ${currentExercise === 'pushup' ? 'Push Up' : 'Squat'}`;
+        updateUI(check.angle, lm); // Kirim 'lm' agar updateUI bisa menghitung squat
       } else {
         statusBadge.textContent = 'Webcam Aktif • Pose Tidak Valid';
         angleValue.textContent = '--°';
@@ -190,15 +246,28 @@ async function startWebcam() {
   }
 }
 
+// UBAHAN: Reset sekarang mereset variabel Push Up DAN Squat
 function resetCounter() {
   reps = 0;
-  stage = null;
+  stage = 'up';
   smoothedAngle = null;
   lastRepTime = 0;
+  
+  repsSquat = 0;
+  stageSquat = 'up';
+  
   repValue.textContent = '0';
   angleValue.textContent = '--°';
+  feedbackBox.textContent = 'Siap';
+  feedbackBox.className = 'feedback';
+}
+
+// UBAHAN LATIHAN 1.2: Fungsi untuk mengganti mode latihan dari HTML
+function gantiModeLatihan(mode) {
+  currentExercise = mode;
+  resetCounter();
+  statusBadge.textContent = `Mode diganti ke: ${mode === 'pushup' ? 'Push Up' : 'Squat'}. Sesuaikan posisi kamera!`;
 }
 
 btnReset.addEventListener('click', resetCounter);
-
 startWebcam();

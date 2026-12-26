@@ -13,17 +13,37 @@ const aiCountEl = document.getElementById('aiCount');
 const manualCountEl = document.getElementById('manualCount');
 const finalCountEl = document.getElementById('finalCount');
 const latencyText = document.getElementById('latencyText');
+// UBAHAN LATIHAN 3.2: Tambah referensi ke banner privasi
+const privacyHint = document.getElementById('privacyHint');
 
 const RF_KEY_STORAGE = 'roboflow_api_key_v1';
 rfKeyInput.value = localStorage.getItem(RF_KEY_STORAGE) || '';
 rfKeyInput.addEventListener('input', () => {
   localStorage.setItem(RF_KEY_STORAGE, rfKeyInput.value.trim());
+  // UBAHAN LATIHAN 3.2: Update banner saat API key berubah
+  updatePrivacyHint();
 });
 
 let uploadedImg = null;
-let boxes = []; // { x, y, w, h, conf, source: 'ai'|'manual' }
+let boxes = [];
 let detected = false;
 let camStream = null;
+
+// UBAHAN LATIHAN 3.2: Fungsi untuk update banner transparansi privasi
+function updatePrivacyHint() {
+  const apiKey = rfKeyInput.value.trim();
+  if (apiKey) {
+    privacyHint.textContent = '⚠️ Perhatian: foto akan dikirim ke server Roboflow (cloud) untuk deteksi YOLO. Data keluar dari perangkat Anda.';
+    privacyHint.style.color = '#c0392b';
+    privacyHint.style.borderLeft = '4px solid #c0392b';
+    privacyHint.style.background = '#fdf2f2';
+  } else {
+    privacyHint.textContent = '✅ Foto diproses LOKAL di perangkat ini (CV lokal). Tidak ada data yang dikirim ke server luar.';
+    privacyHint.style.color = '#27ae60';
+    privacyHint.style.borderLeft = '4px solid #27ae60';
+    privacyHint.style.background = '#f0fdf4';
+  }
+}
 
 function stopCamera() {
   if (camStream) {
@@ -153,7 +173,6 @@ function detectPillsFromCanvas() {
 
   const threshold = Number(sensSlider.value);
 
-  // Deteksi strip watermark putih di bagian paling bawah (mis. shutterstock)
   let activeH = h;
   for (let y = h - 1; y >= Math.floor(h * 0.85); y--) {
     let bright = 0;
@@ -165,7 +184,6 @@ function detectPillsFromCanvas() {
     else break;
   }
 
-  // 1. Local Adaptive Background via Integral Image (tahan pencahayaan tidak merata & bayangan)
   const { intR, intG, intB, stride } = buildIntegralRGB(data, w, activeH);
   const winR = 36;
   const mask = new Uint8Array(w * activeH);
@@ -189,7 +207,6 @@ function detectPillsFromCanvas() {
     }
   }
 
-  // 2. Connected Components: 1 pill bulat terpisah = 1 komponen (cek bulat & rasio isi)
   const visited = new Uint8Array(w * activeH);
   const queue = new Int32Array(w * activeH);
   const components = [];
@@ -231,7 +248,6 @@ function detectPillsFromCanvas() {
       const aspectRatio = Math.max(bw, bh) / Math.min(bw, bh);
       const fillRatio = area / (bw * bh);
 
-      // Syarat bentuk pill bulat: ukuran wajar, tidak gepeng/garis, dan padat (mirip lingkaran)
       if (
         area >= 180 &&
         bw >= 12 &&
@@ -246,7 +262,6 @@ function detectPillsFromCanvas() {
     }
   }
 
-  // 3. Saring noise kecil dibanding ukuran median pill
   let finalPills = components;
   if (components.length >= 3) {
     const sortedA = components.map((c) => c.area).sort((a, b) => a - b);
@@ -273,7 +288,6 @@ function updateCounters() {
 }
 
 async function detectWithRoboflow(apiKey, modelPath) {
-  // Kirim gambar dengan resolusi asli agar akurasi YOLO maksimal
   const off = document.createElement('canvas');
   off.width = uploadedImg.naturalWidth || canvas.width;
   off.height = uploadedImg.naturalHeight || canvas.height;
@@ -303,12 +317,16 @@ async function detectWithRoboflow(apiKey, modelPath) {
   }));
 }
 
+// UBAHAN LATIHAN 3.2: runDetection dengan transparansi privasi
 async function runDetection() {
   if (!uploadedImg) return;
   const t0 = performance.now();
 
   const apiKey = rfKeyInput.value.trim();
   const modelPath = rfModelInput.value.trim() || 'pill-scanner/1';
+
+  // UBAHAN LATIHAN 3.2: Update banner privasi sebelum deteksi
+  updatePrivacyHint();
 
   if (apiKey) {
     latencyText.textContent = 'Memanggil Roboflow YOLO...';
@@ -377,4 +395,6 @@ canvas.addEventListener('click', (e) => {
   drawScene();
 });
 
+// Panggil updatePrivacyHint saat halaman pertama kali dimuat
+updatePrivacyHint();
 drawEmptyState();

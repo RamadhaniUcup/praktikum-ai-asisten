@@ -2,9 +2,9 @@ const STORAGE_KEY = 'mcp_restaurant_menu_v2';
 
 const DEFAULT_MENU = [
   { id: 'M1', category: 'makanan', name: 'Nasi Ayam Teriyaki Bowl', price: 42000, prepMinutes: 10, tags: ['rapat', 'cepat'], note: 'Tidak pedas, praktis dalam mangkuk, rapi saat rapat.' },
-  { id: 'M2', category: 'makanan', name: 'Croissant & Sandwich Box', price: 32000, prepMinutes: 6, tags: ['rapat', 'cepat'], note: 'Ringan, tidak berantakan, cocok untuk diskusi.' },
+  { id: 'M2', category: 'makanan', name: 'Croissant & Sandwich Box', price: 32000, prepMinutes: 6, tags: ['rapat', 'cepat', 'vegetarian'], note: 'Ringan, tidak berantakan, cocok untuk diskusi. (Vegetarian)' }, // UBAHAN: Tambah tag vegetarian
   { id: 'M3', category: 'makanan', name: 'Platter Gorengan & Kentang', price: 55000, prepMinutes: 12, tags: ['nongkrong'], note: 'Porsi sharing (untuk 3-4 orang), suasana santai.' },
-  { id: 'M4', category: 'makanan', name: 'Pizza Margherita Medium', price: 88000, prepMinutes: 18, tags: ['nongkrong'], note: 'Porsi sharing (untuk 3-4 orang), tidak pedas.' },
+  { id: 'M4', category: 'makanan', name: 'Pizza Margherita Medium', price: 88000, prepMinutes: 18, tags: ['nongkrong', 'vegetarian'], note: 'Porsi sharing (untuk 3-4 orang), tidak pedas. (Vegetarian)' }, // UBAHAN: Tambah tag vegetarian
   { id: 'M5', category: 'makanan', name: 'Salmon Donburi Premium', price: 115000, prepMinutes: 15, tags: ['rapat'], note: 'Tidak pedas, pilihan formal untuk jamuan klien.' },
   { id: 'M6', category: 'makanan', name: 'Mie Ayam Jamur Kilat', price: 28000, prepMinutes: 8, tags: ['cepat', 'nongkrong'], note: 'Hemat, tidak pedas (sambal terpisah), cepat saji.' },
   { id: 'D1', category: 'minuman', name: 'Iced Lemon Tea', price: 15000, prepMinutes: 3, tags: ['rapat', 'nongkrong', 'cepat'], note: 'Segar dan cepat disajikan.' },
@@ -30,6 +30,8 @@ const mPrice = document.getElementById('mPrice');
 const mPrep = document.getElementById('mPrep');
 const mTag = document.getElementById('mTag');
 const mNote = document.getElementById('mNote');
+// UBAHAN LATIHAN 2.2: Tambah referensi checkbox vegetarian
+const mVegetarian = document.getElementById('mVegetarian'); 
 const btnSaveMenu = document.getElementById('btnSaveMenu');
 const btnCancelEdit = document.getElementById('btnCancelEdit');
 const btnResetMenu = document.getElementById('btnResetMenu');
@@ -65,9 +67,11 @@ function renderCrudList() {
   for (const item of menus) {
     const card = document.createElement('div');
     card.className = 'crud-card';
+    // UBAHAN LATIHAN 2.2: Tampilkan badge vegetarian jika ada
+    const vegBadge = item.tags.includes('vegetarian') ? '<span style="color:green; font-size:0.85em;">🌱 Vegetarian</span>' : '';
     card.innerHTML = `
       <div>
-        <strong>${item.name}</strong> <span class="menu-meta">(${item.category})</span>
+        <strong>${item.name}</strong> <span class="menu-meta">(${item.category})</span> ${vegBadge}
         <div class="menu-meta">${rupiah(item.price)} • ${item.prepMinutes} mnt • [${item.tags.join(', ')}]</div>
         <div class="menu-meta">${item.note}</div>
       </div>
@@ -82,8 +86,10 @@ function renderCrudList() {
       mCategory.value = item.category || 'makanan';
       mPrice.value = item.price;
       mPrep.value = item.prepMinutes;
-      mTag.value = item.tags.join(',');
+      mTag.value = item.tags.filter(t => t !== 'vegetarian').join(','); // Pisahkan tag vegetarian dari input teks
       mNote.value = item.note;
+      // UBAHAN LATIHAN 2.2: Set checkbox saat edit
+      mVegetarian.checked = item.tags.includes('vegetarian');
       btnSaveMenu.textContent = 'Simpan Perubahan';
       btnCancelEdit.hidden = false;
     });
@@ -97,13 +103,22 @@ function renderCrudList() {
 menuForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const menus = loadMenus();
+  
+  // UBAHAN LATIHAN 2.2: Gabungkan tag manual dengan checkbox vegetarian
+  let currentTags = mTag.value.split(',').map(t => t.trim()).filter(t => t);
+  if (mVegetarian.checked && !currentTags.includes('vegetarian')) {
+    currentTags.push('vegetarian');
+  } else if (!mVegetarian.checked) {
+    currentTags = currentTags.filter(t => t !== 'vegetarian');
+  }
+
   const entry = {
     id: editId.value || `M${Date.now().toString().slice(-4)}`,
     category: mCategory.value,
     name: mName.value.trim(),
     price: Number(mPrice.value),
     prepMinutes: Number(mPrep.value),
-    tags: mTag.value.split(','),
+    tags: currentTags,
     note: mNote.value.trim()
   };
 
@@ -121,6 +136,7 @@ menuForm.addEventListener('submit', (e) => {
 function resetCrudForm() {
   editId.value = '';
   menuForm.reset();
+  mVegetarian.checked = false; // Reset checkbox
   btnSaveMenu.textContent = 'Tambah Menu';
   btnCancelEdit.hidden = true;
 }
@@ -131,19 +147,24 @@ btnResetMenu.addEventListener('click', () => {
   resetCrudForm();
 });
 
-// Simulasi MCP Server Tool: membaca menu aktual dari localStorage
-function callMcpGetMenu(totalBudget) {
+// UBAHAN LATIHAN 2.2: Tambah parameter tags
+function callMcpGetMenu(totalBudget, tags = []) {
   const allMenus = loadMenus();
-  const available = allMenus.filter((m) => m.price <= totalBudget);
+  let available = allMenus.filter((m) => m.price <= totalBudget);
+  
+  // Jika ada tag vegetarian, filter hanya yang vegetarian
+  if (tags.includes('vegetarian')) {
+    available = available.filter((m) => m.tags.includes('vegetarian'));
+  }
+
   return {
     tool: 'get_restaurant_menu',
     source: 'localStorage',
-    arguments: { max_budget: totalBudget },
+    arguments: { max_budget: totalBudget, tags },
     result: available
   };
 }
 
-// AI Asli Gratis tanpa API Key (Pollinations Text API)
 async function callFreeAI(totalBudget, agenda, mcpResult) {
   const prompt = `Kamu adalah asisten restoran yang membuat PAKET BUNDLING.
 Kebutuhan pengguna:
@@ -217,12 +238,18 @@ btnRun.addEventListener('click', async () => {
   chosenBanner.hidden = true;
   btnRun.disabled = true;
 
-  const mcpResponse = callMcpGetMenu(totalBudget);
+  // UBAHAN LATIHAN 2.2: Deteksi kata vegetarian di agenda
+  const tags = [];
+  if (agenda.toLowerCase().includes('vegetarian')) {
+    tags.push('vegetarian');
+  }
+
+  const mcpResponse = callMcpGetMenu(totalBudget, tags);
   mcpLog.textContent = JSON.stringify(mcpResponse, null, 2);
   menuResults.innerHTML = '';
 
   if (mcpResponse.result.length === 0) {
-    reasoningBox.textContent = `MCP mengembalikan 0 menu yang masuk budget ${rupiah(totalBudget)}.`;
+    reasoningBox.textContent = `MCP mengembalikan 0 menu yang masuk budget ${rupiah(totalBudget)}${tags.includes('vegetarian') ? ' dengan filter vegetarian.' : '.'}`;
     btnRun.disabled = false;
     return;
   }
@@ -230,6 +257,7 @@ btnRun.addEventListener('click', async () => {
   reasoningBox.textContent = 'Menyusun paket bundling sesuai deskripsi Anda (AI gratis)...';
 
   let bundle = buildFallbackBundle(mcpResponse.result, totalBudget, agenda);
+  let catatan = ''; // UBAHAN LATIHAN 2.1: Variabel untuk catatan validasi
 
   try {
     const aiText = await callFreeAI(totalBudget, agenda, mcpResponse.result);
@@ -239,9 +267,18 @@ btnRun.addEventListener('click', async () => {
       const aiBundle = parsed
         .map((p) => ({ item: mcpResponse.result.find((m) => m.id === p.id), qty: Math.max(1, Number(p.qty) || 1) }))
         .filter((x) => x.item);
-      if (aiBundle.length > 0) bundle = aiBundle;
+      
+      if (aiBundle.length > 0) {
+        // UBAHAN LATIHAN 2.1: Validasi total harga usulan AI
+        const aiTotal = aiBundle.reduce((sum, x) => sum + (x.item.price * x.qty), 0);
+        if (aiTotal <= totalBudget) {
+          bundle = aiBundle;
+        } else {
+          catatan = `\n\n⚠️ CATATAN: Usulan AI (${rupiah(aiTotal)}) melebihi budget (${rupiah(totalBudget)}). Sistem otomatis menolak usulan AI dan menggunakan paket fallback lokal yang lebih aman.`;
+        }
+      }
     }
-    reasoningBox.textContent = `AI Asli (Pollinations):\n${aiText.replace(/BUNDLE_JSON:[\s\S]*/i, '').trim()}`;
+    reasoningBox.textContent = `AI Asli (Pollinations):\n${aiText.replace(/BUNDLE_JSON:[\s\S]*/i, '').trim()}${catatan}`;
   } catch (err) {
     reasoningBox.textContent = `Koneksi AI gratis gagal (${err.message}). Menampilkan paket bundling lokal.`;
   }

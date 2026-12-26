@@ -75,6 +75,13 @@
         <option value="nongkrong,rapat">Cocok: Nongkrong &amp; Rapat</option>
       </select>
       <input id="mNote" type="text" placeholder="Catatan singkat" required />
+      
+      <!-- UBAHAN LATIHAN 2.2: Checkbox Vegetarian ditambahkan di sini -->
+      <label style="display: flex; align-items: center; gap: 8px; margin: 10px 0; cursor: pointer;">
+        <input type="checkbox" id="mVegetarian" style="width: 18px; height: 18px; cursor: pointer;">
+        <span style="font-weight: 500; color: #2e7d32;">🌱 Menu ini Vegetarian</span>
+      </label>
+
       <button type="submit" id="btnSaveMenu" class="btn-primary">Tambah Menu</button>
       <button type="button" id="btnCancelEdit" class="btn-secondary" hidden>Batal</button>
     </form>
